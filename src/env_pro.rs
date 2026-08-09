@@ -22,7 +22,9 @@ const RECEIVERS: usize = 2;
 
 static READINGS: Watch<CriticalSectionRawMutex, EnvData, RECEIVERS> = Watch::new();
 
-pub fn subscribe() -> Receiver<'static, CriticalSectionRawMutex, EnvData, RECEIVERS> {
+pub type Subscription = Receiver<'static, CriticalSectionRawMutex, EnvData, RECEIVERS>;
+
+pub fn subscribe() -> Subscription {
     READINGS
         .receiver()
         .expect("too many ENV-Pro receivers: raise RECEIVERS")

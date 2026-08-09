@@ -14,42 +14,16 @@ use embassy_time::{Duration, Instant, Timer};
 use crate::{
     config,
     env_pro::{self, EnvData},
-    telegram::{Notification, notify},
+    telegram::{self, Notification},
     wifi::{self, WifiState},
 };
 
 #[embassy_executor::task]
 pub async fn app_task() {
-    let config = config::config();
-    let mut env = env_pro::subscribe();
-    let mut wifi = wifi::subscribe();
-
-    log::info!(
-        "Alarm below {:.1}C, clears at {:.1}C",
-        config.tg_min_c,
-        config.tg_clear_c
-    );
-
-    let mut app = App::new(config);
+    let mut app = App::new();
 
     loop {
-        let produced =
-            match select3(env.changed(), wifi.changed(), sleep_until(app.deadline())).await {
-                Either3::First(reading) => app.on_env(reading, Instant::now()),
-                Either3::Second(state) => app.on_wifi(state, Instant::now()),
-                Either3::Third(()) => app.on_timeout(Instant::now()),
-            };
-
-        if let Some(message) = produced {
-            notify(message);
-        }
-    }
-}
-
-async fn sleep_until(deadline: Option<Instant>) {
-    match deadline {
-        Some(deadline) => Timer::at(deadline).await,
-        None => pending().await,
+        app.run().await;
     }
 }
 
@@ -61,6 +35,8 @@ const LINK_RETRY: Duration = Duration::from_secs(60);
 
 struct App {
     config: &'static config::Config,
+    env: env_pro::Subscription,
+    wifi: wifi::Subscription,
     boot: Instant,
     latest: Option<(EnvData, Instant)>,
     ssid: Option<&'static str>,
@@ -72,11 +48,20 @@ struct App {
 }
 
 impl App {
-    fn new(config: &'static config::Config) -> Self {
+    fn new() -> Self {
         let boot = Instant::now();
+        let config = config::config();
+
+        log::info!(
+            "Alarm below {:.1}C, clears at {:.1}C",
+            config.tg_min_c,
+            config.tg_clear_c
+        );
 
         Self {
             config,
+            env: env_pro::subscribe(),
+            wifi: wifi::subscribe(),
             boot,
             latest: None,
             ssid: None,
@@ -88,7 +73,45 @@ impl App {
         }
     }
 
-    fn on_env(&mut self, env: EnvData, now: Instant) -> Option<Notification> {
+    async fn run(&mut self) {
+        let deadline = self.deadline();
+        let event = select3(
+            self.wifi.changed(),
+            self.env.changed(),
+            sleep_until(deadline),
+        )
+        .await;
+
+        let now = Instant::now();
+
+        match event {
+            Either3::First(state) => self.on_wifi(state, now),
+            Either3::Second(reading) => self.on_env(reading, now),
+            Either3::Third(()) => self.on_timeout(now),
+        }
+    }
+
+    /// One line on the first connection after boot, so a reboot loop shows up in the chat.
+    fn on_wifi(&mut self, state: WifiState, now: Instant) {
+        let WifiState::Connected { ssid, .. } = state else {
+            // Or the next heartbeat would name a network the device has left.
+            self.ssid = None;
+            return;
+        };
+
+        self.ssid = Some(ssid);
+
+        if self.announced {
+            return;
+        }
+        self.announced = true;
+
+        let text = format!("{} started", env!("CARGO_PKG_NAME"));
+
+        self.notify(Notification::info(text), now);
+    }
+
+    fn on_env(&mut self, env: EnvData, now: Instant) {
         self.latest = Some((env, now));
 
         let crossed = if self.cold {
@@ -106,7 +129,7 @@ impl App {
                 .is_some_and(|(dwell, at)| now < at + dwell);
 
         if !crossed || dwelling {
-            return None;
+            return;
         }
 
         self.cold = !self.cold;
@@ -121,26 +144,8 @@ impl App {
                 env.temperature, self.config.tg_clear_c
             )
         };
-        Some(self.speak(Notification::alarm(text), now))
-    }
 
-    /// One line on the first connection after boot, so a reboot loop shows up in the chat.
-    fn on_wifi(&mut self, state: WifiState, now: Instant) -> Option<Notification> {
-        let WifiState::Connected { ssid, .. } = state else {
-            // Or the next heartbeat would name a network the device has left.
-            self.ssid = None;
-            return None;
-        };
-
-        self.ssid = Some(ssid);
-
-        if self.announced {
-            return None;
-        }
-        self.announced = true;
-
-        let text = format!("{} started", env!("CARGO_PKG_NAME"));
-        Some(self.speak(Notification::info(text), now))
+        self.notify(Notification::alarm(text), now);
     }
 
     /// When the next message comes due with no event to prompt it.
@@ -153,7 +158,7 @@ impl App {
         [self.next_heartbeat, repeat].into_iter().flatten().min()
     }
 
-    fn on_timeout(&mut self, now: Instant) -> Option<Notification> {
+    fn on_timeout(&mut self, now: Instant) {
         if self.cold
             && let Some(every) = self.config.tg_repeat
             && now >= self.last_alarm + every
@@ -168,14 +173,17 @@ impl App {
                     self.config.tg_min_c
                 ),
             };
-            return Some(self.speak(Notification::alarm(text), now));
+
+            self.notify(Notification::alarm(text), now);
+
+            return;
         }
 
         if self.next_heartbeat.is_some_and(|due| now >= due) {
             // Proof of life only counts when it lands, and nothing lands without a link.
             if self.ssid.is_none() {
                 self.next_heartbeat = Some(now + LINK_RETRY);
-                return None;
+                return;
             }
 
             let message = match self.reading(now) {
@@ -186,18 +194,18 @@ impl App {
                     SENSOR_TIMEOUT.as_secs() / 60
                 )),
             };
-            return Some(self.speak(message, now));
-        }
 
-        None
+            self.notify(message, now);
+        }
     }
 
     /// Every message is proof of life, so the heartbeat is due again from here.
-    fn speak(&mut self, message: Notification, now: Instant) -> Notification {
+    fn notify(&mut self, message: Notification, now: Instant) {
         if let Some(every) = self.config.tg_heartbeat {
             self.next_heartbeat = Some(now + every);
         }
-        message
+
+        telegram::notify(message);
     }
 
     fn reading(&self, now: Instant) -> Option<EnvData> {
@@ -224,6 +232,13 @@ impl App {
             hhmm(now - self.boot),
             wifi.unwrap_or_default()
         )
+    }
+}
+
+async fn sleep_until(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => Timer::at(deadline).await,
+        None => pending().await,
     }
 }
 

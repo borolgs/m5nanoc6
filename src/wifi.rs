@@ -32,7 +32,9 @@ const RECEIVERS: usize = 2;
 
 static STATE: Watch<CriticalSectionRawMutex, WifiState, RECEIVERS> = Watch::new();
 
-pub fn subscribe() -> Receiver<'static, CriticalSectionRawMutex, WifiState, RECEIVERS> {
+pub type Subscription = Receiver<'static, CriticalSectionRawMutex, WifiState, RECEIVERS>;
+
+pub fn subscribe() -> Subscription {
     STATE
         .receiver()
         .expect("too many Wi-Fi receivers: raise RECEIVERS")

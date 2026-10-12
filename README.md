@@ -24,6 +24,11 @@ Bot setup is a one-time walkthrough in [`docs/telegram-bot.md`](docs/telegram-bo
 Thresholds (`TG_MIN_C` and friends) are in `.cargo/config.toml`, next to the other build
 settings. `.env` holds nothing but secrets.
 
+The board keeps no history. With `REPORT_URL` and `REPORT_TOKEN` set it also POSTs every
+reading to brdtv, which stores them and charts the temperature; a reading that fails to send
+is dropped, since the next one replaces it. Leave either empty and reporting stays off. Over
+`https://` the server has to offer TLS 1.3.
+
 # License
 
 [MIT](LICENSE)

@@ -62,8 +62,8 @@ fn configured_as(connected: Ssid) -> Option<&'static str> {
         .find(|&ssid| Ssid::from(ssid) == connected)
 }
 
-/// DHCP, DNS, the Telegram connection, one spare — DHCP and DNS each cost a slot too.
-pub const SOCKETS: usize = 4;
+/// DHCP, DNS, Telegram, the reporter, one spare — DHCP and DNS each cost a slot too.
+pub const SOCKETS: usize = 5;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const DHCP_TIMEOUT: Duration = Duration::from_secs(20);

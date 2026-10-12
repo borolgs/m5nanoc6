@@ -20,6 +20,10 @@ pub struct Config {
     pub telegram_token: &'static str,
     /// The one chat every message goes to. Negative for groups.
     pub telegram_chat_id: &'static str,
+    /// brdtv's ingest URL for this sensor, `http://` or `https://`. Empty when reporting is off.
+    pub report_url: &'static str,
+    /// Bearer token minted at brdtv's `/_/tokens`.
+    pub report_token: &'static str,
     /// Alarm below this, in °C.
     pub tg_min_c: f32,
     /// Hysteresis: the alarm clears above this, so a temperature on the threshold can't chatter.
@@ -57,6 +61,8 @@ impl Config {
             wifi_creds: option_env!("WIFI_CREDS").unwrap_or(""),
             telegram_token: option_env!("TELEGRAM_TOKEN").unwrap_or("").trim(),
             telegram_chat_id: option_env!("TELEGRAM_CHAT_ID").unwrap_or("").trim(),
+            report_url: option_env!("REPORT_URL").unwrap_or("").trim(),
+            report_token: option_env!("REPORT_TOKEN").unwrap_or("").trim(),
             tg_min_c,
             tg_clear_c: tg_min_c + number(option_env!("TG_HYST_C"), 1.0),
             tg_dwell: minutes(option_env!("TG_DWELL_MIN"), 5),

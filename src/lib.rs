@@ -8,5 +8,6 @@ pub mod button;
 pub mod config;
 pub mod env_pro;
 pub mod led;
+pub mod report;
 pub mod telegram;
 pub mod wifi;

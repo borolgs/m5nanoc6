@@ -43,6 +43,8 @@ stays private, so only the producing module can publish.
   message. The one place a rule about what the device *does* belongs.
 - `src/telegram.rs` — the notifier currently fitted: link, send, retry. Owns the outbox — a
   `PriorityChannel<Notification, Max, 4>` — and `telegram::notify()`.
+- `src/report.rs` — `report_task`: POSTs every ENV-Pro reading to brdtv as JSON. A plain
+  subscriber of `env_pro`: no outbox, no retry, no policy.
 - `build.rs` — forwards every line of `.env` to the compiler as `cargo:rustc-env`. A missing
   `.env` is not an error: a fresh clone builds with Wi-Fi and the notifier off.
 - `src/bin/main.rs` — wiring only: init, peripheral setup, task spawning. No logic.

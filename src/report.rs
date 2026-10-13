@@ -1,9 +1,11 @@
 //! Reports every reading to brdtv, the service that keeps the history this board cannot.
 //!
 //! A plain consumer of [`env_pro::subscribe`], not a notifier. A reading is state: a failed
-//! `POST` is logged and dropped, because the next sample supersedes it — no outbox, no retry,
-//! and with the link down the sample is skipped. It carries no policy, so `app.rs` is not
-//! involved, and it stays off the LED: the sample blink and Telegram's colors keep their meaning.
+//! `POST` is logged and dropped, because the next sample supersedes it — no outbox, no retry.
+//! With the link down the latest sample is held and goes out the moment the link is up, so the
+//! first report follows DHCP rather than the next sample. It carries no policy, so `app.rs` is
+//! not involved, and it stays off the LED: the sample blink and Telegram's colors keep their
+//! meaning.
 //!
 //! The URL may be `http://` or `https://`. Certificate verification is off for the same reason
 //! as Telegram's — see "TLS" in `docs/telegram-bot.md`.
@@ -47,9 +49,10 @@ pub async fn report_task(stack: Stack<'static>) {
         let reading = readings.changed().await;
 
         if !stack.is_config_up() {
-            log::debug!("Report: link down, skipping {:.1}C", reading.temperature);
-            continue;
+            log::debug!("Report: link down, holding {:.1}C", reading.temperature);
+            stack.wait_config_up().await;
         }
+        let reading = readings.try_changed().unwrap_or(reading);
 
         match reporter.send(&reading).await {
             Ok(()) => log::info!("Report: sent {:.1}C", reading.temperature),

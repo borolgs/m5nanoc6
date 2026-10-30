@@ -27,8 +27,8 @@ pub async fn app_task() {
     }
 }
 
-/// Past this there is no reading — the ENV-Pro samples every few seconds.
-const SENSOR_TIMEOUT: Duration = Duration::from_secs(300);
+/// Readings in a row that can go missing before the sensor counts as gone.
+const MISSED_SAMPLES: u32 = 3;
 
 /// How often a heartbeat due with no link looks for one, instead of spending its interval.
 const LINK_RETRY: Duration = Duration::from_secs(60);
@@ -191,7 +191,7 @@ impl App {
                 // No reading means no alarm can fire, which is worth waking someone for.
                 None => Notification::alarm(format!(
                     "ALARM: no sensor reading for over {} minutes",
-                    SENSOR_TIMEOUT.as_secs() / 60
+                    self.sensor_timeout().as_secs() / 60
                 )),
             };
 
@@ -210,8 +210,12 @@ impl App {
 
     fn reading(&self, now: Instant) -> Option<EnvData> {
         self.latest
-            .filter(|(_, at)| now < *at + SENSOR_TIMEOUT)
+            .filter(|(_, at)| now < *at + self.sensor_timeout())
             .map(|(env, _)| env)
+    }
+
+    fn sensor_timeout(&self) -> Duration {
+        self.config.env_sample * MISSED_SAMPLES
     }
 
     fn alarm_text(&self, env: &EnvData) -> String {

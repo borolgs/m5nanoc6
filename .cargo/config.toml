@@ -13,7 +13,7 @@ TG_REPEAT_MIN = "60" # minutes between repeats of a standing alarm; 0 sends it o
 TG_HEARTBEAT_MIN = "360" # minutes between silent heartbeats; 0 turns them off
 
 # Unit ENV-Pro, read in `src/config.rs`.
-ENV_SAMPLE_SEC = "60" # seconds between readings; floored at 1
+ENV_SAMPLE_SEC = "300" # seconds between readings, and so between reports; floored at 1
 ENV_RETRY_SEC = "5" # seconds before a failed sensor is re-initialized; floored at 1
 ENV_AMBIENT_C = "20" # heater-resistance seed in °C; the driver self-corrects after one read
 

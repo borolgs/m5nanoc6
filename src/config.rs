@@ -68,7 +68,7 @@ impl Config {
             tg_dwell: minutes(option_env!("TG_DWELL_MIN"), 5),
             tg_repeat: minutes(option_env!("TG_REPEAT_MIN"), 60),
             tg_heartbeat: minutes(option_env!("TG_HEARTBEAT_MIN"), 360),
-            env_sample: seconds(option_env!("ENV_SAMPLE_SEC"), 5),
+            env_sample: seconds(option_env!("ENV_SAMPLE_SEC"), 300),
             env_retry: seconds(option_env!("ENV_RETRY_SEC"), 5),
             env_ambient_c: number(option_env!("ENV_AMBIENT_C"), 20),
         }

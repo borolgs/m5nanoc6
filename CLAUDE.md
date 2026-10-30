@@ -34,6 +34,8 @@ stays private, so only the producing module can publish.
 - `src/env_pro.rs` — `env_pro_task`: Unit ENV-Pro (BME688) on the Grove port over I2C. Owns a
   `Watch<EnvData>` and `env_pro::subscribe()`. Re-initializes on read error, so the unit can be
   hot-plugged.
+- `src/halt.rs` — `custom_halt`, which `esp-backtrace` calls after printing a panic: deep sleep
+  with no wake source, so a crashed board stays dead and cool until it is power-cycled.
 - `src/led.rs` — `led_task`: blue status LED (GPIO7) and the WS2812 RGB LED (GPIO20 via RMT,
   supply gated by GPIO19). Owns a `Channel<LedCmd>` and `led::send()`.
 - `src/wifi.rs` — `wifi_task`: sweeps the configured networks, waits for a DHCPv4 lease,

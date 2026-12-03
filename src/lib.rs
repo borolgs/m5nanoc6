@@ -7,6 +7,7 @@ pub mod app;
 pub mod button;
 pub mod config;
 pub mod env_pro;
+pub mod halt;
 pub mod led;
-pub mod telegram;
+pub mod report;
 pub mod wifi;

@@ -34,21 +34,21 @@ stays private, so only the producing module can publish.
 - `src/env_pro.rs` — `env_pro_task`: Unit ENV-Pro (BME688) on the Grove port over I2C. Owns a
   `Watch<EnvData>` and `env_pro::subscribe()`. Re-initializes on read error, so the unit can be
   hot-plugged.
+- `src/halt.rs` — `custom_halt`, which `esp-backtrace` calls after printing a panic: deep sleep
+  with no wake source, so a crashed board stays dead and cool until it is power-cycled.
 - `src/led.rs` — `led_task`: blue status LED (GPIO7) and the WS2812 RGB LED (GPIO20 via RMT,
   supply gated by GPIO19). Owns a `Channel<LedCmd>` and `led::send()`.
 - `src/wifi.rs` — `wifi_task`: sweeps the configured networks, waits for a DHCPv4 lease,
   reconnects on its own. Owns a `Watch<WifiState>` and `wifi::subscribe()`. `net_task` runs the
   `embassy-net` stack.
-- `src/app.rs` — the policy layer: thresholds, the heartbeat schedule, the wording of every
-  message. The one place a rule about what the device *does* belongs.
-- `src/telegram.rs` — the notifier currently fitted: link, send, retry. Owns the outbox — a
-  `PriorityChannel<Notification, Max, 4>` — and `telegram::notify()`.
+- `src/app.rs` — `app_task`: the policy layer. `App` owns state and subscriptions; `run`
+  dispatches Wi-Fi and ENV-Pro changes to `on_wifi` and `on_env`. Each reading goes through
+  `report::submit()` without waiting for delivery.
+- `src/report.rs` — `report_task`: HTTP transport to brdtv. Owns a latest-value `Watch<EnvData>`
+  and `report::submit()`. No direct sensor subscription, no retries.
 - `build.rs` — forwards every line of `.env` to the compiler as `cargo:rustc-env`. A missing
-  `.env` is not an error: a fresh clone builds with Wi-Fi and the notifier off.
+  `.env` is not an error: a fresh clone builds with Wi-Fi and reporting off.
 - `src/bin/main.rs` — wiring only: init, peripheral setup, task spawning. No logic.
-- `docs/telegram-bot.md` — the Telegram runbook (source of truth);
-  `.claude/skills/telegram-bot/` is a thin wrapper over it. Neither ever writes or echoes the
-  bot token — that stays the user's job.
 
 ## Conventions
 
@@ -57,10 +57,9 @@ stays private, so only the producing module can publish.
 - Cross-task communication goes through channels, not shared statics. Pick the primitive to
   match the cargo: `Watch` for state (latest value, never lost, but the *sequence* is not
   guaranteed — never count transitions off one), `PubSubChannel` for edges, `Channel` +
-  `try_send` for commands whose loss is cosmetic, `PriorityChannel` for work where the loudest
-  goes first. Every bounded channel is lossy once it fills; what a module owes is a stated rule
-  for *which* item goes and a log line when one does. Separate channels means no topic can evict
-  another's traffic.
+  `try_send` for commands whose loss is cosmetic. Every bounded channel is lossy once it fills;
+  what a module owes is a stated rule for *which* item goes and a log line when one does.
+  Separate channels means no topic can evict another's traffic.
 - Never block a producer on a consumer. `try_send`, `publish_immediate` and `Watch::send` all
   return immediately; `send().await` waits on the *slowest* consumer, and a task that both
   publishes and consumes can deadlock the firmware that way during a Wi-Fi flap.
@@ -70,10 +69,10 @@ stays private, so only the producing module can publish.
   caused it.
 - There is no total order between topics. Anything time-sensitive stamps `Instant::now()` where
   it is received, and nothing leans on one topic arriving before another.
-- What the device decides lives in `app.rs`; a module below it does one thing and does not grow
-  policy. `app.rs` names `telegram::notify` only because the outbox lives with its consumer —
-  if a second notifier ever appears, move the outbox to a neutral module rather than teaching
-  `app.rs` about both.
+- What the device decides lives in `app.rs`; sensor and transport modules don't choose which
+  events trigger reporting. Preserve the stateful `App` dispatcher and per-topic handlers as
+  extension points, even when the current policy is small. The transport owns its pending work
+  and exposes a nonblocking submission function to the application.
 - Build-time settings are read in `config.rs` and nowhere else; the rest of the crate gets them
   from `config::config()`. Tunables belong in `.cargo/config.toml`; `.env` is for secrets only.
 - LEDs are driven by `led::send(..)`; nothing outside `led.rs` touches the pins.

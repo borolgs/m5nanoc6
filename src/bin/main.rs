@@ -104,7 +104,7 @@ async fn main(spawner: Spawner) -> ! {
 
     spawner.spawn(m5nanoc6::env_pro::env_pro_task(i2c).unwrap());
 
-    spawner.spawn(m5nanoc6::telegram::telegram_task(stack).unwrap());
+    spawner.spawn(m5nanoc6::report::report_task(stack).unwrap());
 
     spawner.spawn(m5nanoc6::app::app_task().unwrap());
 

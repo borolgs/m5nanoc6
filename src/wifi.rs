@@ -54,15 +54,7 @@ pub enum WifiState {
     Failed,
 }
 
-/// Matched as the driver stores an SSID — 32 bytes, so an over-long entry matches its truncation.
-fn configured_as(connected: Ssid) -> Option<&'static str> {
-    config::config()
-        .wifi_networks()
-        .map(|(ssid, _)| ssid)
-        .find(|&ssid| Ssid::from(ssid) == connected)
-}
-
-/// DHCP, DNS, the Telegram connection, one spare — DHCP and DNS each cost a slot too.
+/// DHCP, DNS, the reporter, one spare — DHCP and DNS each cost a slot too.
 pub const SOCKETS: usize = 4;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -199,4 +191,12 @@ async fn connect_any(
     }
 
     None
+}
+
+/// Matched as the driver stores an SSID — 32 bytes, so an over-long entry matches its truncation.
+fn configured_as(connected: Ssid) -> Option<&'static str> {
+    config::config()
+        .wifi_networks()
+        .map(|(ssid, _)| ssid)
+        .find(|&ssid| Ssid::from(ssid) == connected)
 }

@@ -10,5 +10,4 @@ pub mod env_pro;
 pub mod halt;
 pub mod led;
 pub mod report;
-pub mod telegram;
 pub mod wifi;

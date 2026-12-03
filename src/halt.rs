@@ -5,8 +5,8 @@
 //! board drew more than a working one. Deep sleep powers down the CPU and the modem instead.
 //!
 //! A dead board stays dead rather than restarting into the same fault. The silence is the
-//! signal: the Telegram heartbeat and the brdtv reports stop. On a computer, the USB serial port
-//! drops with the chip; replug to flash again.
+//! signal: the brdtv reports stop. On a computer, the USB serial port drops with the chip;
+//! replug to flash again.
 
 use esp_hal::{peripherals::LPWR, rtc_cntl::Rtc};
 

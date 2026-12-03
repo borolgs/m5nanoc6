@@ -18,7 +18,7 @@ use crate::{
     led::{self, LedCmd, Rgb},
 };
 
-const RECEIVERS: usize = 2;
+const RECEIVERS: usize = 1;
 
 static READINGS: Watch<CriticalSectionRawMutex, EnvData, RECEIVERS> = Watch::new();
 

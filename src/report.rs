@@ -1,14 +1,15 @@
-//! Reports every reading to brdtv, the service that keeps the history this board cannot.
+//! HTTP transport for readings submitted by the application.
 //!
-//! A plain consumer of [`env_pro::subscribe`], not a notifier. A reading is state: a failed
-//! `POST` is logged and dropped, because the next sample supersedes it — no outbox, no retry.
-//! With the link down the latest sample is held and goes out the moment the link is up, so the
-//! first report follows DHCP rather than the next sample. It carries no policy, so `app.rs` is
-//! not involved, and it stays off the LED: the sample blink and Telegram's colors keep their
-//! meaning.
+//! `submit` replaces the pending reading in a [`Watch`] without waiting for delivery. Only
+//! the latest pending value matters; older ones are superseded while a request is in flight
+//! or the link is down. A failed `POST` is logged and dropped without retries.
+//! Once DHCP completes, the latest submitted reading goes out without waiting for another.
+//! This module doesn't subscribe to sensors or choose which readings to send. Reporting stays
+//! off the LED; the sample blink confirms a sensor read, not delivery.
 //!
-//! The URL may be `http://` or `https://`. Certificate verification is off for the same reason
-//! as Telegram's — see "TLS" in `docs/telegram-bot.md`.
+//! The URL may be `http://` or `https://`. HTTPS uses TLS 1.3 without certificate verification:
+//! it encrypts traffic but doesn't authenticate the server. An active network attacker can
+//! steal the bearer token. Use only on a trusted network.
 
 use alloc::{format, string::String};
 use core::{fmt::Write as _, future::pending};
@@ -18,6 +19,7 @@ use embassy_net::{
     dns::DnsSocket,
     tcp::client::{TcpClient, TcpClientState},
 };
+use embassy_sync::{blocking_mutex::raw::CriticalSectionRawMutex, watch::Watch};
 use embassy_time::{Duration, with_timeout};
 use esp_hal::rng::Rng;
 use reqwless::{
@@ -27,10 +29,7 @@ use reqwless::{
 };
 use static_cell::StaticCell;
 
-use crate::{
-    config,
-    env_pro::{self, EnvData},
-};
+use crate::{config, env_pro::EnvData};
 
 #[embassy_executor::task]
 pub async fn report_task(stack: Stack<'static>) {
@@ -38,11 +37,12 @@ pub async fn report_task(stack: Stack<'static>) {
 
     if config.report_url.is_empty() || config.report_token.is_empty() {
         log::warn!("Report not configured — set REPORT_URL and REPORT_TOKEN in .env");
-        // Park instead of returning, the way `telegram_task` does unconfigured.
         return pending().await;
     }
 
-    let mut readings = env_pro::subscribe();
+    let mut readings = PENDING
+        .receiver()
+        .expect("only report_task receives pending reports");
     let mut reporter = Reporter::new(stack, config.report_url, config.report_token);
 
     loop {
@@ -60,6 +60,12 @@ pub async fn report_task(stack: Stack<'static>) {
         }
     }
 }
+
+pub(crate) fn submit(reading: EnvData) {
+    PENDING.sender().send(reading);
+}
+
+static PENDING: Watch<CriticalSectionRawMutex, EnvData, 1> = Watch::new();
 
 /// The reply is a short JSON object; RX is sized for the TLS certificate flight instead.
 const TCP_TX: usize = 1536;
@@ -85,7 +91,7 @@ struct Reporter {
 
 impl Reporter {
     fn new(stack: Stack<'static>, url: &'static str, token: &str) -> Self {
-        // `.bss`, not the heap, like Telegram's: the linker refuses the image if DRAM runs out.
+        // Static buffers make DRAM exhaustion a link-time error instead of a heap failure.
         static TLS_RX: StaticCell<[u8; 16640]> = StaticCell::new();
         static TLS_TX: StaticCell<[u8; 4096]> = StaticCell::new();
         static HEADERS: StaticCell<[u8; 1024]> = StaticCell::new();
